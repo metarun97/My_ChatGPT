@@ -3,12 +3,13 @@ const cookie = require("cookie");
 const jwt = require("jsonwebtoken");
 const userModel = require("../models/user.model");
 const aiService = require("../services/ai.service");
+const messageModel = require("../models/message.model");
+
 
 /* Socketio setup function  */
 function initSocketServer(httpServer) {
 
   const io = new Server(httpServer, {});
-
 
   /* Socket.io Middleware */
   io.use(async (socket, next) => {
@@ -38,19 +39,40 @@ function initSocketServer(httpServer) {
   })
 
   io.on("connection", (socket) => {
-    // console.log("user connected", socket.user);
-    // console.log("Socket connection:", socket.id);
 
     socket.on("ai-message", async (messagePayload) => {
-      console.log(messagePayload);
 
-      const response = await aiService.generateResponse(messagePayload.content);
+      /* message to give ai */
+      await messageModel.create({
+        chat: messagePayload.chat,
+        user: socket.user._id,
+        content: messagePayload.content,
+        role: "user",
+      })
+
+      /* Finding chat history */
+      const chatHistory = await messageModel.find({ chat: messagePayload.chat });
+
+      /* Short term memory created */
+      const response = await aiService.generateResponse(chatHistory.map(item => {
+        return {
+          role: item.role,
+          parts: [{ text: item.content }]
+        }
+      }));
+
+      /* Response that take from GEMINI */
+      await messageModel.create({
+        chat: messagePayload.chat,
+        user: socket.user._id,
+        content: response,
+        role: "model",
+      })
 
       socket.emit("ai-response", {
         content: response,
         chat: messagePayload.chat,
       })
-
     })
   })
 }
