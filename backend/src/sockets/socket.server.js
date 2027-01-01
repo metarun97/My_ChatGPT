@@ -51,7 +51,7 @@ function initSocketServer(httpServer) {
       })
 
       /* Finding chat history */
-      const chatHistory = await messageModel.find({ chat: messagePayload.chat });
+      const chatHistory = (await messageModel.find({ chat: messagePayload.chat }).sort({ createdAt: -1 }).limit(20).lean()).reverse();
 
       /* Short term memory created */
       const response = await aiService.generateResponse(chatHistory.map(item => {
